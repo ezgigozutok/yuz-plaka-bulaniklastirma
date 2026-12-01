@@ -23,6 +23,9 @@ Sistem, verilen bir görüntüdeki insan yüzlerini ve araç plakalarını önce
 | 3 | Sena KILIÇOĞLU | Test görüntüleri, ön işleme, model kurulumu |
 | 4 | Ceren KILIÇ | Veri setleri (PP4AV, WIDER FACE), 320 görüntülük test seti, model kurulumu |
 | 5 | Ezgi GÖZÜTOK | Toplu tespit, parçalı tespit, precision/recall ve eşik seçimi, hata analizi, bulanıklaştırma, uçtan uca prototip |
+| 6 | Sena KILIÇOĞLU | Küçük yüz, S7 ve doğrulama çalışmalarının planlanması |
+| 7 | Ceren KILIÇ | S9 yanlış tespit incelemesi, küçük yüz denemesi (varsayılan ayar: tam görüntü, 1280 px), bulanıklaştırma karşılaştırması ve hata düzeltmesi, S7 Türk plakası testi |
+| 8 | Ezgi GÖZÜTOK | Yeni ayarla yeniden değerlendirme ve eşik seçimi, OCR okunabilirlik testi, açık gereksinimlerin kapatılması (FG-5, FG-10, FG-13, Windows), final rapor ve demo |
 
 Haftalık raporlar `docs/raporlar/` klasöründe.
 
@@ -41,13 +44,13 @@ Haftalık raporlar `docs/raporlar/` klasöründe.
 
 ## Kurulum
 
+Komutlar Windows (Komut İstemi / PowerShell), macOS ve Linux'ta aynıdır; proje ana klasöründe çalıştırın.
+
 ```bash
 pip install -r requirements.txt
 
 # Model (YOLO26m Face & License-Plate v3.0.0, ~130 MB, depoya yüklenmiyor)
-mkdir -p models
-curl -L -o models/yolo26m_face_lp.pt \
-  https://github.com/H-Held/yolo26-license-plate-face-detection/releases/download/v3.0.0/yolo26m_face_lp.pt
+python src/model_indir.py
 ```
 
 ## Çalıştırma
@@ -57,14 +60,24 @@ curl -L -o models/yolo26m_face_lp.pt \
 python src/veri_indir.py
 python src/veri_hazirla.py
 
-# 2) Modeli test setinde çalıştır (tam + parçalı mod). Apple M serisinde --cihaz mps daha hızlı
+# 2) Modeli test setinde çalıştır: prototipin ayarı (tam_1280) + 5. haftanın ayarı (parcali_640).
+#    Apple M serisinde --cihaz mps daha hızlı; GPU'suz süre ölçümü (FOG-6) için --cihaz cpu
 python src/toplu_tespit.py
 
-# 3) Precision / recall, eşik seçimi, hata analizi -> docs/sonuclar/ozet.md
+# 3) Precision / recall, eşik seçimi, hata analizi, gereksinim kontrolü -> docs/sonuclar/ozet.md
+#    Seçilen ayar ve eşikler docs/sonuclar/esikler.json'a yazılır; prototip bunları kullanır
 python src/degerlendir.py
 
-# 4) Kendi fotoğrafını anonimleştir -> outputs/anonim/
-python src/anonimlestir.py foto.jpg --kutular
+# 4) Kendi fotoğrafını anonimleştir -> outputs/anonim/ (+ tespitler.csv)
+python src/anonimlestir.py foto.jpg --kutular --yan-yana
+python src/anonimlestir.py klasor/ --esik-yuz 0.3 --esik-plaka 0.3   # eşikleri elle değiştir
+
+# 5) Okunabilirlik (OCR) testi -> docs/sonuclar/ocr_testi.md
+#    Ayrıca kurulur: pip install easyocr. EasyOCR, opencv-python-headless'i de kurar; bundan sonra
+#    etiketle.py / fp_incele.py pencere açamazsa: pip uninstall -y opencv-python-headless
+#    ve ardından pip install --force-reinstall opencv-python
+python src/ocr_testi.py            # yapay plakalar, veri gerektirmez
+python src/ocr_testi.py --gercek   # + test setindeki gerçek plakalar
 
 # Testler (model ve veri gerektirmez)
 python -m pytest -q tests

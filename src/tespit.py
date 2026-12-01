@@ -48,7 +48,7 @@ SINIF_ADLARI = {"face": "yuz", "license-plate": "plaka"}
 def model_yukle(yol=MODEL_YOLU):
     from ultralytics import YOLO   # import burada: testler ultralytics olmadan da çalışsın
     if not os.path.exists(yol):
-        sys.exit(f"Model dosyası yok: {yol}\nİndir:  mkdir -p models && curl -L -o {yol} {MODEL_LINKI}")
+        sys.exit(f"Model dosyası yok: {yol}\nİndir:  python src/model_indir.py   (Windows dahil her sistemde çalışır)")
     model = YOLO(yol)
     print("Modelin sınıfları:", model.names)
     return model
@@ -192,7 +192,8 @@ if __name__ == "__main__":
     ap.add_argument("--cihaz", default=None, help="cpu, mps (Apple) veya 0 (NVIDIA)")
     args = ap.parse_args()
 
-    goruntu = cv2.imread(args.goruntu)
+    from ortak import goruntu_oku
+    goruntu = goruntu_oku(args.goruntu)             # Windows'ta Türkçe karakterli yollar için
     if goruntu is None:
         sys.exit("Görüntü okunamadı.")
 

@@ -40,6 +40,13 @@ WIDER_ETIKET = os.path.join(DATA, "wider_face", "wider_face_split", "wider_face_
 
 # ---------------- 1) Etiketleri okuma ----------------
 
+def goreli_yol(tam_yol):
+    """8. hafta: Yollar her işletim sisteminde '/' ile yazılır. Windows'ta os.path.relpath '\\'
+    kullandığı için test_seti.csv değişiyor ve aynı test setinin seçildiği doğrulanamıyordu.
+    Python, Windows'ta da '/' içeren yolları açabilir."""
+    return os.path.relpath(tam_yol, PROJE).replace(os.sep, "/")
+
+
 def wider_oku():
     """WIDER FACE: dosya adı / yüz sayısı / her yüz için 'x y w h bulanik ifade aydinlatma gecersiz ortulme poz'"""
     with open(WIDER_ETIKET) as f:
@@ -61,7 +68,7 @@ def wider_oku():
             })
         i += max(n, 1)
         goruntuler.append({
-            "goruntu": os.path.relpath(os.path.join(WIDER_GORUNTU, ad), PROJE),
+            "goruntu": goreli_yol(os.path.join(WIDER_GORUNTU, ad)),
             "kaynak": "wider_face",
             "grup": ad.split("/")[0],
             "nesneler": nesneler,
@@ -97,7 +104,7 @@ def pp4av_oku():
                                      int((cx + w / 2) * G), int((cy + h / 2) * Y)],
                         })
             goruntuler.append({
-                "goruntu": os.path.relpath(yol, PROJE),
+                "goruntu": goreli_yol(yol),
                 "kaynak": "pp4av",
                 "grup": sehir,
                 "nesneler": nesneler,

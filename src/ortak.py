@@ -7,6 +7,7 @@ Ortak tespit formatı (ekipçe belirlendi, 4. hafta):
 
 import os
 import json
+import numpy as np
 
 PROJE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(PROJE, "data")
@@ -21,6 +22,16 @@ SINIFLAR = ("yuz", "plaka")
 # Model kartındaki önerilen sınıf bazlı eşikler (en yüksek F1) - kaynak [7]
 MODEL_KARTI_ESIKLERI = {"yuz": 0.222, "plaka": 0.263}
 ESIK_DOSYASI = os.path.join(SONUC_KLASORU, "esikler.json")  # degerlendir.py'nin seçtiği eşikler
+
+# Tespit ayarları: ad -> (mod, modelin giriş boyutu). toplu_tespit.py ve degerlendir.py ortak kullanır.
+#   parcali_640: 5. haftada seçilen ayar (karşılaştırma tabanı)
+#   tam_1280   : 6-7. haftadaki küçük yüz denemesinden sonra prototipin varsayılanı
+AYARLAR = {
+    "tam_640": ("tam", 640),
+    "parcali_640": ("parcali", 640),
+    "tam_1280": ("tam", 1280),
+}
+VARSAYILAN_AYAR = "tam_1280"
 
 
 def yol(goreli):
@@ -46,6 +57,42 @@ def esikleri_yukle():
         with open(ESIK_DOSYASI, encoding="utf-8") as f:
             return json.load(f)["secilen"]
     return dict(MODEL_KARTI_ESIKLERI)
+
+
+def ayar_yukle():
+    """8. hafta: prototipin tespit ayarı (mod, giriş boyutu) eşiklerle aynı dosyadan okunur.
+    Böylece prototip, değerlendirmede eşiği seçilen ayarla çalışır (önceden esikler.json
+    'parcali' derken prototip 'tam, 1280' ile çalışıyordu). esikler.json'da ayar yoksa
+    (5. hafta biçimi) varsayılan ayar kullanılır."""
+    if os.path.exists(ESIK_DOSYASI):
+        with open(ESIK_DOSYASI, encoding="utf-8") as f:
+            ad = json.load(f).get("ayar")
+        if ad in AYARLAR:
+            return ad, AYARLAR[ad]
+    return VARSAYILAN_AYAR, AYARLAR[VARSAYILAN_AYAR]
+
+
+# ---------------- Windows'ta Türkçe karakterli dosya yolları (8. hafta) ----------------
+# cv2.imread / cv2.imwrite Windows'ta ASCII dışı karakter içeren yolları açamıyor
+# (ör. C:/Users/.../Masaüstü/fotoğraf.jpg -> imread sessizce None döndürür). Dosyayı önce
+# NumPy ile bayt olarak okuyup OpenCV'ye bellekten çözdürmek her işletim sisteminde çalışır.
+
+def goruntu_oku(dosya):
+    """cv2.imread yerine. Okunamazsa None döndürür (cv2.imread gibi)."""
+    import cv2
+    try:
+        return cv2.imdecode(np.fromfile(dosya, dtype=np.uint8), cv2.IMREAD_COLOR)
+    except (OSError, ValueError, cv2.error):        # dosya yok, boş ya da görüntü değil
+        return None
+
+
+def goruntu_yaz(dosya, goruntu):
+    """cv2.imwrite yerine. Biçim dosya uzantısından seçilir (.jpg, .png, .bmp, .webp)."""
+    import cv2
+    basarili, veri = cv2.imencode(os.path.splitext(dosya)[1] or ".jpg", goruntu)
+    if basarili:
+        veri.tofile(dosya)
+    return basarili
 
 
 def iou(a, b):
