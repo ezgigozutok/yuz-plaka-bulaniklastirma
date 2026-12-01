@@ -12,8 +12,11 @@ Ne yapar?
   2) Her sınıf için eşik taraması yapar (0.05-0.60) ve F2 skoru en yüksek eşiği seçer.
      F2, recall'a precision'dan 2 kat fazla ağırlık verir; çünkü bizim problemimizde
      kaçırılan bir yüz/plaka gizlilik ihlalidir, fazladan bulanıklık ise küçük bir kusurdur.
-  3) Tam ve parçalı tespit modlarını karşılaştırır, iyi olanı seçer.
+  3) Toplu tespitte çalıştırılan ayarları (ör. tam_1280, parcali_640) karşılaştırır, ortalama
+     F2'si en yüksek olanı seçer.
   4) Seçilen ayarlarla senaryo bazında sonuç, boyuta göre recall ve hata görselleri üretir.
+  5) 8. hafta: Sonuçları gereksinim dokümanındaki hedeflerle (FOG-1, 2, 3, 6) karşılaştırır.
+     Seçilen ayar esikler.json'a yazılır; anonimlestir.py aynı ayarla çalışır.
 
 Önemli kural: WIDER FACE görüntülerinde plakalar etiketlenmemiştir. Bu görüntülerde
 yalnızca 'yuz' sınıfı değerlendirilir; yoksa model gerçekten var olan bir plakayı
@@ -30,12 +33,13 @@ bulduğunda haksız yere FP sayılırdı.
 """
 
 import os
+import sys
 import csv
 import json
 import argparse
 from collections import defaultdict
 
-from ortak import (OUTPUTS, SONUC_KLASORU, ESIK_DOSYASI, SINIFLAR, MODEL_KARTI_ESIKLERI,
+from ortak import (OUTPUTS, SONUC_KLASORU, ESIK_DOSYASI, SINIFLAR, MODEL_KARTI_ESIKLERI, AYARLAR,
                    test_seti_yukle, iou, yol)
 
 IOU_ESIGI = 0.5
@@ -203,7 +207,7 @@ def grafik_esik(tarama, secilen, mod):
         ax.set_ylim(0, 1.02)
         _eksen_sade(ax)
         ax.legend(frameon=False, fontsize=8, loc="best")
-    fig.suptitle(f"Güven eşiğine göre precision ve recall ({mod} mod)", fontsize=10)
+    fig.suptitle(f"Güven eşiğine göre precision ve recall ({mod})", fontsize=10)
     fig.tight_layout()
     fig.savefig(os.path.join(SONUC_KLASORU, "esik_taramasi.png"), dpi=200)
     plt.close(fig)
@@ -300,24 +304,68 @@ def mod_degerlendir(gercekler, kayitlar):
             "sinif_sonuc": sinif_sonuc, "ortalama_f2": ortalama_f2, "sure_ms": sure}
 
 
+# 5. haftanın dosya adları; o dönemde giriş boyutu her zaman 640 px idi
+ESKI_DOSYA_ADLARI = {"tam_640": "tespitler_tam.json", "parcali_640": "tespitler_parcali.json"}
+
+# Gereksinim ve Paydaş Analizi (sürüm 2.0), Tablo 5'teki hedefler
+HEDEF_RECALL, HEDEF_PRECISION, HEDEF_SURE_MS = 0.90, 0.80, 2000
+
+
+def tespit_dosyalari_yukle():
+    """outputs/ içindeki tespit dosyalarını ayar adıyla döndürür: {"tam_1280": {...}, ...}"""
+    bulunan = {}
+    for ad in AYARLAR:
+        for dosya in (f"tespitler_{ad}.json", ESKI_DOSYA_ADLARI.get(ad)):
+            if dosya and os.path.exists(os.path.join(OUTPUTS, dosya)):
+                with open(os.path.join(OUTPUTS, dosya), encoding="utf-8") as f:
+                    bulunan[ad] = json.load(f)
+                break
+    return bulunan
+
+
+def durum(karsilandi):
+    return "✓ Karşılandı" if karsilandi else "✗ Karşılanmadı"
+
+
+def gereksinim_satirlari(S, cihaz):
+    """Seçilen ayarın sonuçlarını FOG-1, FOG-2, FOG-3 ve FOG-6 hedefleriyle karşılaştırır."""
+    yuz, plaka = S["sinif_sonuc"]["yuz"], S["sinif_sonuc"]["plaka"]
+    s2_haric = [o for o in S["gt"] if o["sinif"] == "yuz" and o["senaryo"] != "S2"]
+    r_s2_haric = sum(o["bulundu"] for o in s2_haric) / len(s2_haric) if s2_haric else None
+    p_ok = [r["P"] is not None and r["P"] >= HEDEF_PRECISION for r in (yuz, plaka)]
+    fog3 = "✓ Karşılandı" if all(p_ok) else ("◐ Kısmen" if any(p_ok) else "✗ Karşılanmadı")
+    cpu = "cpu" in cihaz.lower()
+    fog6 = durum(S["sure_ms"] <= HEDEF_SURE_MS) if cpu else "○ CPU'da ölçülmeli"
+    return [
+        ["FOG-1", "Yüz recall ≥ 0,90", f"{ondalik(yuz['R'])} (S2 hariç {ondalik(r_s2_haric)})",
+         durum(yuz["R"] is not None and yuz["R"] >= HEDEF_RECALL)],
+        ["FOG-2", "Plaka recall ≥ 0,90", ondalik(plaka["R"]),
+         durum(plaka["R"] is not None and plaka["R"] >= HEDEF_RECALL)],
+        ["FOG-3", "Precision ≥ 0,80 (her sınıf)", f"Yüz {ondalik(yuz['P'])}; plaka {ondalik(plaka['P'])}", fog3],
+        ["FOG-6", "≤ 2 sn / görüntü, GPU'suz", f"{S['sure_ms']:.0f} ms ({cihaz})", fog6],
+    ]
+
+
 def main(hata_gorseli=True):
     os.makedirs(SONUC_KLASORU, exist_ok=True)
     gercekler = {g["goruntu"]: g for g in test_seti_yukle()}
 
-    modlar = {}
-    for mod in ("tam", "parcali"):
-        dosya = os.path.join(OUTPUTS, f"tespitler_{mod}.json")
-        if os.path.exists(dosya):
-            with open(dosya, encoding="utf-8") as f:
-                modlar[mod] = mod_degerlendir(gercekler, json.load(f)["kayitlar"])
-    if not modlar:
+    dosyalar = tespit_dosyalari_yukle()
+    if not dosyalar:
         raise SystemExit("Tespit dosyası yok. Önce: python src/toplu_tespit.py")
+    modlar = {}
+    for ad, veri in dosyalar.items():
+        modlar[ad] = mod_degerlendir(gercekler, veri["kayitlar"])
+        modlar[ad]["donanim"] = veri.get("donanim") or {"cihaz": "bilinmiyor", "isletim_sistemi": "bilinmiyor"}
 
     en_iyi = max(modlar, key=lambda m: modlar[m]["ortalama_f2"])
     S = modlar[en_iyi]
-    md = [f"# 5. Hafta Değerlendirme Sonuçları\n",
+    md = ["# Değerlendirme Sonuçları\n",
           f"Test seti: {len(gercekler)} görüntü. Eşleştirme ölçütü: IoU ≥ {IOU_ESIGI}. "
-          f"Eşik seçimi: her sınıf için F2 skorunu en yüksek yapan eşik.\n"]
+          f"Eşik seçimi: her sınıf için F2 skorunu en yüksek yapan eşik.\n",
+          "Ayarlar: " + "; ".join(f"{ad} = {AYARLAR[ad][0]} görüntü, {AYARLAR[ad][1]} px giriş" for ad in modlar)
+          + ". Donanım: " + "; ".join(f"{ad}: {m['donanim'].get('isletim_sistemi')}, cihaz {m['donanim'].get('cihaz')}"
+                                      for ad, m in modlar.items()) + ".\n"]
 
     # 1) Mod karşılaştırması
     satirlar = []
@@ -333,10 +381,10 @@ def main(hata_gorseli=True):
                 satirlar.append([mod, esik_adi, ETIKET[sinif], f"{esikler[sinif]:.3f}".rstrip("0").replace(".", ","), ondalik(r["P"]),
                                  ondalik(r["R"]), ondalik(r["F2"]), yuzde(sizintisiz_oran(gt)),
                                  f"{M['sure_ms']:.0f}"])
-    md.append("## 1. Tespit modu ve eşik karşılaştırması\n")
-    md.append(tablo_md(["Mod", "Eşik", "Sınıf", "Eşik değeri", "Precision", "Recall", "F2",
+    md.append("## 1. Tespit ayarı ve eşik karşılaştırması\n")
+    md.append(tablo_md(["Ayar", "Eşik", "Sınıf", "Eşik değeri", "Precision", "Recall", "F2",
                         "Sızıntısız görüntü %", "ms/görüntü"], satirlar))
-    md.append(f"\n**Seçilen mod: {en_iyi}** (ortalama F2 = {S['ortalama_f2']:.3f}). "
+    md.append(f"\n**Seçilen ayar: {en_iyi}** (ortalama F2 = {S['ortalama_f2']:.3f}). "
               f"Seçilen eşikler: yüz = {S['secilen']['yuz']:.2f}, plaka = {S['secilen']['plaka']:.2f}.\n")
 
     # 2) Eşik taraması
@@ -363,7 +411,7 @@ def main(hata_gorseli=True):
                                   "fp_goruntu_basina": r["FP"] / goruntu_sayisi})
     csv_yaz("senaryo_sonuclari.csv", sen_satirlari)
     grafik_senaryo(sen_satirlari)
-    md.append(f"\n## 3. Senaryo bazında sonuçlar ({en_iyi} mod, seçilen eşikler)\n")
+    md.append(f"\n## 3. Senaryo bazında sonuçlar ({en_iyi}, seçilen eşikler)\n")
     md.append(tablo_md(["Senaryo", "Açıklama", "Sınıf", "Gerçek nesne", "TP", "FP", "FN",
                         "Precision", "Recall", "Sızıntısız görüntü %", "FP / görüntü"],
                        [[s["senaryo"], s["aciklama"], ETIKET[s["sinif"]], s["gercek_nesne"], s["TP"], s["FP"],
@@ -402,18 +450,24 @@ def main(hata_gorseli=True):
             md.append(f"- {ETIKET[sinif]}: en küçük boyut grubunda ({kucuk[0]['aralik']} px) recall "
                       f"{ondalik(kucuk[0]['recall'])}, en büyük grupta ({kucuk[-1]['aralik']} px) "
                       f"{ondalik(kucuk[-1]['recall'])}.\n")
-    if len(modlar) == 2:
+    taban = "parcali_640"                                  # 5. haftanın ayarı
+    if taban in modlar and en_iyi != taban:
         for sinif in SINIFLAR:
-            a, b = modlar["tam"]["sinif_sonuc"][sinif], modlar["parcali"]["sinif_sonuc"][sinif]
-            md.append(f"- {ETIKET[sinif]}: parçalı mod recall'u {ondalik(a['R'])} → {ondalik(b['R'])} "
-                      f"olarak değiştirdi (tam → parçalı).\n")
-        md.append(f"- Süre: tam {modlar['tam']['sure_ms']:.0f} ms, parçalı "
-                  f"{modlar['parcali']['sure_ms']:.0f} ms / görüntü.\n")
+            a, b = modlar[taban]["sinif_sonuc"][sinif], S["sinif_sonuc"][sinif]
+            md.append(f"- {ETIKET[sinif]}: recall {ondalik(a['R'])} → {ondalik(b['R'])}, precision "
+                      f"{ondalik(a['P'])} → {ondalik(b['P'])} ({taban} → {en_iyi}, her biri kendi seçilen eşiğiyle).\n")
+    md.append("- Süre (ms / görüntü): " + ", ".join(f"{ad} {m['sure_ms']:.0f}" for ad, m in modlar.items()) + ".\n")
+
+    # 6) Gereksinim hedefleriyle karşılaştırma (8. hafta)
+    md.append(f"\n## 6. Gereksinim hedefleriyle karşılaştırma ({en_iyi}, seçilen eşikler)\n")
+    md.append(tablo_md(["Kod", "Hedef", "Sonuç", "Durum"], gereksinim_satirlari(S, S["donanim"].get("cihaz", ""))))
 
     with open(os.path.join(SONUC_KLASORU, "ozet.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md))
+    mod, imgsz = AYARLAR[en_iyi]
     with open(ESIK_DOSYASI, "w", encoding="utf-8") as f:
-        json.dump({"mod": en_iyi, "olcut": "F2", "secilen": S["secilen"]}, f, ensure_ascii=False, indent=1)
+        json.dump({"ayar": en_iyi, "mod": mod, "imgsz": imgsz, "olcut": "F2", "secilen": S["secilen"]},
+                  f, ensure_ascii=False, indent=1)
 
     print("\n".join(md))
     print(f"\nKaydedildi: {os.path.relpath(SONUC_KLASORU)}/ (ozet.md, csv, png, esikler.json)")
@@ -422,6 +476,8 @@ def main(hata_gorseli=True):
 
 
 if __name__ == "__main__":
+    # Windows: çıktı dosyaya yönlendirilirse ≥, ✓, × gibi karakterler hata vermesin
+    sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--gorselsiz", action="store_true", help="hata görsellerini çizme")
     main(not ap.parse_args().gorselsiz)
