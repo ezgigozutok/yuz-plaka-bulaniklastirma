@@ -5,3 +5,4 @@ pillow               # veri_hazirla.py: görüntü boyutunu hızlı okuma
 huggingface_hub      # veri_indir.py: PP4AV ve WIDER FACE indirme
 matplotlib           # degerlendir.py: grafikler
 pytest               # tests/
+gradio                # yerel web arayüzü (src/arayuz_demo.py)

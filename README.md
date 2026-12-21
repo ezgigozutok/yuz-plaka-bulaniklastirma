@@ -72,7 +72,10 @@ python src/degerlendir.py
 python src/anonimlestir.py foto.jpg --kutular --yan-yana
 python src/anonimlestir.py klasor/ --esik-yuz 0.3 --esik-plaka 0.3   # eşikleri elle değiştir
 
-# 5) Okunabilirlik (OCR) testi -> docs/sonuclar/ocr_testi.md
+# 5) Yerel web arayüzünü aç (varsayılan: http://127.0.0.1:7860)
+python src/arayuz_demo.py
+
+# 6) Okunabilirlik (OCR) testi -> docs/sonuclar/ocr_testi.md
 #    Ayrıca kurulur: pip install easyocr. EasyOCR, opencv-python-headless'i de kurar; bundan sonra
 #    etiketle.py / fp_incele.py pencere açamazsa: pip uninstall -y opencv-python-headless
 #    ve ardından pip install --force-reinstall opencv-python
@@ -82,6 +85,11 @@ python src/ocr_testi.py --gercek   # + test setindeki gerçek plakalar
 # Testler (model ve veri gerektirmez)
 python -m pytest -q tests
 ```
+
+Web arayüzünde yüz/plaka eşikleri, tam veya parçalı tespit, Gaussian/piksel yöntemi ve
+çalıştırma cihazı seçilebilir. Model ilk işlemde yüklenir; yüklenen görüntü varsayılan olarak
+yalnızca yerel bilgisayarda işlenir. Aynı ağdaki cihazlardan erişim veya geçici Gradio paylaşım
+bağlantısı için sırasıyla `--server-name 0.0.0.0` ve `--share` seçenekleri kullanılabilir.
 
 S7 (Türk plakası) için fotoğrafları `data/turk_plaka/` içine koyup `python src/etiketle.py`, ardından
 `python src/etiketle.py --test-setine-ekle` çalıştırın; sonraki toplu tespit S7'yi de içerir.
