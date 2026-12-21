@@ -35,6 +35,7 @@ Haftalık raporlar `docs/raporlar/` klasöründe.
 ├── docs/
 │   ├── raporlar/     haftalık raporlar ve gereksinim analizi
 │   ├── sonuclar/     değerlendirme tabloları ve grafikleri (degerlendir.py üretir)
+│   ├── video_anonimlestirme.md  video kullanımı, takip ve gizlilik rehberi
 │   └── sekiller/     şekiller ve diyagramlar
 ├── src/              kaynak kodlar (ayrıntı: src/README.md)
 ├── tests/            birim testleri
@@ -75,7 +76,11 @@ python src/anonimlestir.py klasor/ --esik-yuz 0.3 --esik-plaka 0.3   # eşikleri
 # 5) Yerel web arayüzünü aç (varsayılan: http://127.0.0.1:7860)
 python src/arayuz_demo.py
 
-# 6) Okunabilirlik (OCR) testi -> docs/sonuclar/ocr_testi.md
+# 6) Videodaki yüz ve plakaları tespit + takip ederek anonimleştir
+python src/video_anonimlestir.py video.mp4
+python src/video_anonimlestir.py videolar/ --ozyinelemeli --devam-et
+
+# 7) Okunabilirlik (OCR) testi -> docs/sonuclar/ocr_testi.md
 #    Ayrıca kurulur: pip install easyocr. EasyOCR, opencv-python-headless'i de kurar; bundan sonra
 #    etiketle.py / fp_incele.py pencere açamazsa: pip uninstall -y opencv-python-headless
 #    ve ardından pip install --force-reinstall opencv-python
@@ -90,6 +95,12 @@ Web arayüzünde yüz/plaka eşikleri, tam veya parçalı tespit, Gaussian/pikse
 çalıştırma cihazı seçilebilir. Model ilk işlemde yüklenir; yüklenen görüntü varsayılan olarak
 yalnızca yerel bilgisayarda işlenir. Aynı ağdaki cihazlardan erişim veya geçici Gradio paylaşım
 bağlantısı için sırasıyla `--server-name 0.0.0.0` ve `--share` seçenekleri kullanılabilir.
+
+Video aracı modeli belirli aralıklarla çalıştırır ve ara karelerde yüz/plaka kutularını hareket
+tahminiyle takip eder. MP4 çıktısının yanında JSON işlem özeti ve kare bazlı CSV raporu üretir;
+tek dosya, klasör, zaman aralığı, CPU/MPS/GPU ve Gaussian/piksel seçeneklerini destekler.
+Ayrıntılı kullanım ve gizlilik notları: [`docs/video_anonimlestirme.md`](docs/video_anonimlestirme.md).
+OpenCV ses kanalı yazmadığından video çıktısı sessizdir.
 
 S7 (Türk plakası) için fotoğrafları `data/turk_plaka/` içine koyup `python src/etiketle.py`, ardından
 `python src/etiketle.py --test-setine-ekle` çalıştırın; sonraki toplu tespit S7'yi de içerir.

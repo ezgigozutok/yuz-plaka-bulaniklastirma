@@ -11,6 +11,10 @@
 | `bulaniklastir.py` | İP10, İP11 | Tespit edilen bölgeleri Gaussian veya piksel yöntemiyle bulanıklaştırır |
 | `anonimlestir.py` | İP16 | Uçtan uca prototip: görüntü → tespit → bulanıklaştırma → çıktı (girdiyle aynı biçimde) + `tespitler.csv` |
 | `arayuz_demo.py` | İP16 | Üretim tespit hattını kullanan Gradio arayüzü; eşik, tespit ayarı, yöntem ve cihaz seçimi |
+| `video_anonimlestir.py` | İP16 | Tek/toplu videoda aralıklı tespit, takip, anonimleştirme ve JSON/CSV raporu |
+| `takip.py` | İP16 | Video kareleri arasında sınıf duyarlı IoU/merkez eşleştirmesi ve hareket tahmini |
+| `video_io.py` | İP16 | Video metadata, zaman aralığı, kodek fallback'i ve atomik çıktı yazımı |
+| `video_rapor.py` | İP16 | Kare bazlı istatistikler ile JSON/CSV işlem raporları |
 | `ortak.py` | – | Ortak yollar, tespit ayarları, test seti okuma, IoU, Türkçe karakterli yollarda görüntü okuma/yazma |
 | `fp_incele.py` | İP14 | Yanlış tespitleri (varsayılan S9) tek tek gösterir; gerçek nesne / model hatası diye işaretlenir |
 | `kucuk_yuz.py` | İP14 | Küçük yüzler için farklı giriş ve parça boyutlarını test setinde karşılaştırır |
